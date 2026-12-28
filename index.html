@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>PROJECT K: OVERDRIVE</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+  body{background:#050510;color:white;overflow:hidden}
+  #game{display:block;width:100vw;height:100vh;background:#111}
+  .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at center,#1b1040,#050510 70%);text-align:center;padding:20px;z-index:10}
+  h1{font-size:42px;letter-spacing:2px;color:#00e5ff;text-shadow:0 0 20px #00e5ff}
+  h2{font-size:22px;color:#ffea00;margin:8px 0 20px}
+  p{color:#ccc;margin-bottom:20px}
+  button{background:#00e5ff;color:#000;border:none;padding:15px 35px;margin:7px;font-size:18px;font-weight:bold;border-radius:30px;cursor:pointer}
+  button:active{transform:scale(.95)}
+  .pink{background:#ff2e88;color:white}
+  #garage{display:none;justify-content:flex-start;overflow-y:auto;padding-top:30px}
+  .car{background:#ffffff18;border:2px solid #ffffff33;border-radius:16px;padding:14px;margin:8px;width:92%;max-width:420px}
+  .car button{padding:10px 22px;font-size:15px}
+  #hud{position:fixed;top:12px;left:12px;right:12px;display:none;justify-content:space-between;z-index:5;font-weight:bold;font-size:18px;text-shadow:0 2px 5px #000}
+  #controls{position:fixed;bottom:18px;left:0;right:0;display:none;justify-content:space-between;padding:0 22px;z-index:5}
+  #controls button{width:78px;height:78px;border-radius:50%;font-size:32px;padding:0;background:#ffffffcc}
+  #msg{position:fixed;top:55px;width:100%;text-align:center;font-weight:bold;color:#ffea00;z-index:6;text-shadow:0 2px 5px #000}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud"><div id="moneyHud">💰 0</div><div id="speedHud">0 KM/H</div><div id="scoreHud">⭐ 0</div></div>
+<div id="msg"></div>
+
+<div id="controls">
+  <button id="leftBtn">◀</button>
+  <button id="rightBtn">▶</button>
+</div>
+
+<div class="screen" id="menu">
+  <h1>PROJECT K</h1>
+  <h2>OVERDRIVE</h2>
+  <p>Dodge traffic. Collect coins. Buy epic cars.</p>
+  <p id="menuMoney">💰 Money: 0</p>
+  <button onclick="startGame()">▶ GET STARTED</button>
+  <button class="pink" onclick="openGarage()">🚗 GARAGE / BUY CARS</button>
+</div>
+
+<div class="screen" id="garage">
+  <h1 style="font-size:32px">GARAGE</h1>
+  <h2 id="garageMoney">💰 Money: 0</h2>
+  <div id="carList"></div>
+  <button onclick="closeGarage()">⬅ BACK</button>
+</div>
+
+<script>
+var canvas = document.getElementById("game");
+var ctx = canvas.getContext("2d");
+var W, H;
+function resize(){ W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+window.addEventListener("resize", resize);
+resize();
+
+var cars = [
+  {name:"Starter K", price:0, speed:5, color:"#00e5ff", emoji:"🚙"},
+  {name:"Neon Racer", price:150, speed:7, color:"#ff2e88", emoji:"🏎️"},
+  {name:"Gold Beast", price:400, speed:9, color:"#ffea00", emoji:"🚗"},
+  {name:"Shadow X", price:900, speed:11, color:"#9d4dff", emoji:"🏎️"},
+  {name:"OVERDRIVE KING", price:2000, speed:14, color:"#ff5722", emoji:"👑"}
+];
+
+var money = parseInt(localStorage.getItem("pk_money") || "100");
+var owned = JSON.parse(localStorage.getItem("pk_owned") || "[true,false,false,false,false]");
+var selected = parseInt(localStorage.getItem("pk_selected") || "0");
+
+var playing = false;
+var playerX = 0, roadOffset = 0, score = 0, frame = 0;
+var coins = [], traffic = [], keys = {};
+
+function save(){
+  localStorage.setItem("pk_money", money);
+  localStorage.setItem("pk_owned", JSON.stringify(owned));
+  localStorage.setItem("pk_selected", selected);
+  document.getElementById("menuMoney").textContent = "💰 Money: " + money;
+  document.getElementById("garageMoney").textContent = "💰 Money: " + money;
+}
+save();
+
+function openGarage(){
+  document.getElementById("menu").style.display = "none";
+  document.getElementById("garage").style.display = "flex";
+  drawGarage();
+}
+function closeGarage(){
+  document.getElementById("garage").style.display = "none";
+  document.getElementById("menu").style.display = "flex";
+  save();
+}
+function drawGarage(){
+  save();
+  var html = "";
+  for(var i=0;i<cars.length;i++){
+    var btn = "";
+    if(selected === i) btn = "<button>✅ SELECTED</button>";
+    else if(owned[i]) btn = "<button onclick='selectCar("+i+")'>SELECT</button>";
+    else btn = "<button class='pink' onclick='buyCar("+i+")'>BUY 💰"+cars[i].price+"</button>";
+    html += "<div class='car'><div style='font-size:42px'>"+cars[i].emoji+"</div><b>"+cars[i].name+"</b><br>Speed: "+cars[i].speed+"<br>"+btn+"</div>";
+  }
+  document.getElementById("carList").innerHTML = html;
+}
+function buyCar(i){
+  if(money >= cars[i].price){
+    money -= cars[i].price;
+    owned[i] = true;
+    selected = i;
+    alert("You bought " + cars[i].name + " 🔥");
+  } else {
+    alert("Not enough money bestie 😭 Drive and collect coins first!");
+  }
+  save(); drawGarage();
+}
+function selectCar(i){ selected = i; save(); drawGarage(); }
+
+function startGame(){
+  document.getElementById("menu").style.display = "none";
+  document.getElementById("garage").style.display = "none";
+  document.getElementById("hud").style.display = "flex";
+  document.getElementById("controls").style.display = "flex";
+  playerX = W/2; score = 0; frame = 0; coins = []; traffic = [];
+  playing = true;
+  showMsg("GOOO! 🏁");
+}
+function endGame(){
+  playing = false;
+  document.getElementById("hud").style.display = "none";
+  document.getElementById("controls").style.display = "none";
+  document.getElementById("menu").style.display = "flex";
+  save();
+  alert("CRASH! 💥 Score: " + score + "\nMoney: " + money);
+}
+function showMsg(t){
+  document.getElementById("msg").textContent = t;
+  setTimeout(function(){ document.getElementById("msg").textContent = ""; }, 1500);
+}
+
+window.addEventListener("keydown", function(e){ keys[e.key] = true; });
+window.addEventListener("keyup", function(e){ keys[e.key] = false; });
+
+function hold(id, key){
+  var el = document.getElementById(id);
+  el.addEventListener("touchstart", function(e){ e.preventDefault(); keys[key]=true; });
+  el.addEventListener("touchend", function(e){ e.preventDefault(); keys[key]=false; });
+  el.addEventListener("mousedown", function(){ keys[key]=true; });
+  el.addEventListener("mouseup", function(){ keys[key]=false; });
+}
+hold("leftBtn","ArrowLeft");
+hold("rightBtn","ArrowRight");
+
+function drawCar(x,y,color,isPlayer){
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(x-28,y-48,56,96,14);
+  ctx.fill();
+  ctx.fillStyle = "#111";
+  ctx.fillRect(x-20,y-28,40,34);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(x-22,y-48,12,8);
+  ctx.fillRect(x+10,y-48,12,8);
+  if(isPlayer){
+    ctx.fillStyle = "#ffea00";
+    ctx.font = "bold 16px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("K", x, y+28);
+  }
+}
+
+function loop(){
+  ctx.fillStyle = "#0a7a2e";
+  ctx.fillRect(0,0,W,H);
+
+  var roadW = Math.min(W*0.86, 460);
+  var roadX = (W-roadW)/2;
+  ctx.fillStyle = "#222";
+  ctx.fillRect(roadX,0,roadW,H);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(roadX+6,0,6,H);
+  ctx.fillRect(roadX+roadW-12,0,6,H);
+
+  var speed = cars[selected].speed;
+  if(playing) roadOffset = (roadOffset + speed*2) % 80;
+  ctx.fillStyle = "#ffea00";
+  for(var y=-80+roadOffset; y<H; y+=80){
+    ctx.fillRect(W/2-4, y, 8, 42);
+  }
+
+  if(playing){
+    frame++; score++;
+    if(keys["ArrowLeft"]) playerX -= 6;
+    if(keys["ArrowRight"]) playerX += 6;
+    if(playerX < roadX+36) playerX = roadX+36;
+    if(playerX > roadX+roadW-36) playerX = roadX+roadW-36;
+
+    if(frame % 55 === 0){
+      coins.push({x: roadX+40+Math.random()*(roadW-80), y:-30});
+    }
+    if(frame % 95 === 0){
+      var colors = ["#f44336","#2196f3","#ffffff","#ff9800"];
+      traffic.push({x: roadX+40+Math.random()*(roadW-80), y:-70, color: colors[Math.floor(Math.random()*colors.length)]});
+    }
+
+    for(var i=coins.length-1;i>=0;i--){
+      coins[i].y += speed*2;
+      ctx.font = "30px Arial"; ctx.textAlign="center";
+      ctx.fillText("🪙", coins[i].x, coins[i].y);
+      if(Math.abs(coins[i].x-playerX)<42 && Math.abs(coins[i].y-(H-110))<55){
+        money += 10; coins.splice(i,1); showMsg("+10 💰"); save();
+      } else if(coins[i].y > H+40) coins.splice(i,1);
+    }
+
+    for(var j=traffic.length-1;j>=0;j--){
+      traffic[j].y += speed*1.4;
+      drawCar(traffic[j].x, traffic[j].y, traffic[j].color, false);
+      if(Math.abs(traffic[j].x-playerX)<52 && Math.abs(traffic[j].y-(H-110))<88){
+        endGame();
+      } else if(traffic[j].y > H+80){
+        traffic.splice(j,1); money += 5; save();
+      }
+    }
+
+    document.getElementById("moneyHud").textContent = "💰 " + money;
+    document.getElementById("speedHud").textContent = (speed*18) + " KM/H";
+    document.getElementById("scoreHud").textContent = "⭐ " + score;
+  }
+
+  drawCar(playing ? playerX : W/2, H-110, cars[selected].color, true);
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
